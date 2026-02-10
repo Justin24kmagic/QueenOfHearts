@@ -202,8 +202,8 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
         });
     } else {
         setDialogContent({
-            title: 'You Won My Heart!',
-            description: 'happy valentines bebe samsam ko, I love you!',
+            title: 'Love Wins!',
+            description: 'Happy Valentines my bebe Samsam ko na wifey yarns, I love you so much!',
             buttonText: 'Play Again?'
         });
     }

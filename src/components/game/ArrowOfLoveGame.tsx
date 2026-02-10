@@ -49,7 +49,7 @@ const WelcomeDialog = ({ onClose }: { onClose: () => void }) => {
                 <strong>Increasing Difficulty:</strong> Each level presents a new challenge. The target will move and even try to trick you.
               </li>
               <li>
-                <strong>Win my heart:</strong> Complete all three levels to prove your devotion!
+                <strong>Make Love Win!:</strong> Complete all three levels to prove your devotion!
               </li>
             </ol>
             <p className="font-bold text-center pt-4">Good luck, my archer!</p>
