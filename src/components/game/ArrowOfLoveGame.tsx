@@ -147,7 +147,7 @@ export default function ArrowOfLoveGame() {
   
   // Target Movement (Level 2 & 3)
   useEffect(() => {
-    if (!isClient || levels[level].targetBehavior === 'static') return;
+    if (!isClient || levels[level].targetBehavior === 'static' || !gameAreaRef.current) return;
 
     let animId: number;
     const moveTarget = () => {
@@ -203,7 +203,7 @@ export default function ArrowOfLoveGame() {
   }, [level, playWinSound]);
 
   const checkGameOver = useCallback(() => {
-    if (arrowsLeft < 1) { // Check if no arrows are left
+    if (arrowsLeft === 1) { // Check if this was the last arrow
       setGameState('game_over');
       setDialogContent({
         title: 'Game Over',
@@ -216,10 +216,9 @@ export default function ArrowOfLoveGame() {
   }, [arrowsLeft]);
 
   const launchArrow = useCallback(() => {
-    if (gameState !== 'ready') return;
+    if (gameState !== 'ready' || arrowsLeft <= 0) return;
     if (Tone.context.state !== 'running') Tone.start();
     
-    setArrowsLeft(prev => prev - 1);
     setGameState('firing');
     
     const rad = -angle * (Math.PI / 180);
@@ -232,7 +231,7 @@ export default function ArrowOfLoveGame() {
       vy: initialVelocity * Math.sin(rad),
       rotation: -angle,
     });
-  }, [gameState, angle, power, dimensions.width, archerPos]);
+  }, [gameState, angle, power, dimensions.width, archerPos, arrowsLeft]);
   
   const gameLoop = useCallback(() => {
     let newState = { ...arrowState };
@@ -258,6 +257,7 @@ export default function ArrowOfLoveGame() {
     if (newState.y > dimensions.height || newState.x > dimensions.width || newState.x < 0) {
       cancelAnimationFrame(animationFrameId.current!);
       if (!checkGameOver()) {
+        setArrowsLeft(prev => prev - 1);
         resetArrow();
       }
       return;
@@ -269,6 +269,7 @@ export default function ArrowOfLoveGame() {
 
   useEffect(() => {
     if (isClient && gameState === 'firing') {
+      setArrowsLeft(prev => prev -1);
       animationFrameId.current = requestAnimationFrame(gameLoop);
     }
     return () => {
@@ -285,8 +286,7 @@ export default function ArrowOfLoveGame() {
             setLevel(1);
         }
     } else if (gameState === 'game_over') {
-        setArrowsLeft(levels[level].arrows);
-        resetArrow();
+        setLevel(1); // Reset to level 1
     }
     setGameState('ready');
   };
@@ -327,17 +327,15 @@ export default function ArrowOfLoveGame() {
               }}
             />
 
-            {(gameState === 'ready' || gameState === 'firing' || gameState === 'hit') && (
+            {(gameState === 'firing' || gameState === 'hit') && (
               <ArrowIcon
-                className={cn("absolute text-yellow-900/80", {
-                  'opacity-0': gameState === 'ready' && (arrowState.x === 0 && arrowState.y === 0)
-                })}
+                className={cn("absolute text-yellow-900/80")}
                 style={{
                   width: `${arrowSize}px`,
                   height: 'auto',
                   left: `${arrowState.x}px`,
                   top: `${arrowState.y}px`,
-                  transform: `translate(-50%, -50%) rotate(${gameState === 'ready' ? -angle : arrowState.rotation}deg)`,
+                  transform: `translate(-50%, -50%) rotate(${arrowState.rotation}deg)`,
                   transformOrigin: '50% 50%',
                 }}
               />
