@@ -113,10 +113,11 @@ export default function ArrowOfLoveGame() {
   }, []);
 
   const resetArrow = useCallback(() => {
-    setGameState('ready');
     setAngle(45);
     setPower(50);
-    setArrowState(prev => ({ ...prev, x: archerPos.x, y: archerPos.y - 5, vx: 0, vy: 0, rotation: 0 }));
+    if(archerPos.x > 0 && archerPos.y > 0) {
+      setArrowState(prev => ({ ...prev, x: archerPos.x, y: archerPos.y - 5, vx: 0, vy: 0, rotation: 0 }));
+    }
   }, [archerPos]);
   
   useEffect(() => {
@@ -140,12 +141,13 @@ export default function ArrowOfLoveGame() {
     }
   }, [isClient, setupPositions]);
 
-  // Level setup
+  // Level setup - runs when game becomes 'ready'
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || gameState !== 'ready') return;
     setArrowsLeft(levels[level].arrows);
+    setTargetIsVisible(true);
     resetArrow();
-  }, [level, isClient, resetArrow]);
+  }, [level, gameState, isClient, resetArrow]);
   
   // Target Movement (Level 2 & 3)
   useEffect(() => {
@@ -264,8 +266,8 @@ export default function ArrowOfLoveGame() {
         }
 
         if (currentArrowState.y > dimensions.height || currentArrowState.x > dimensions.width || currentArrowState.x < 0) {
-          if (arrowsLeft > 1) {
-            resetArrow();
+          if (arrowsLeft > 0) {
+            setGameState('ready');
           } else {
             setGameState('game_over');
             setDialogContent({
@@ -289,21 +291,17 @@ export default function ArrowOfLoveGame() {
         cancelAnimationFrame(animationFrameId.current);
       }
     };
-  }, [gameState, arrowState, dimensions, handleWin, resetArrow, level, targetIsVisible, arrowsLeft]);
+  }, [gameState, arrowState, dimensions, handleWin, level, targetIsVisible, arrowsLeft]);
 
 
   const handleDialogAction = () => {
     if (gameState === 'hit') {
-        const nextLevel = (level + 1) as Level;
-        if (level < 3) {
-            setLevel(nextLevel);
-        } else {
-            setLevel(1);
-        }
+        const nextLevel = (level < 3 ? level + 1 : 1) as Level;
+        setLevel(nextLevel);
     } else if (gameState === 'game_over') {
-        setLevel(1); // Reset to level 1
+        setLevel(1);
     }
-    // No need to set game state here, useEffect on level change handles it
+    setGameState('ready');
   };
   
   if (!isClient) {
