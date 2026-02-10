@@ -64,15 +64,16 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
     }
   }, [gameAreaRef]);
 
-  const resetForLevel = useCallback((levelToReset: Level) => {
-    setArrowsLeft(levels[levelToReset].arrows);
+  useEffect(() => {
+    // This effect runs when the level changes, resetting the state for the new level.
+    setArrowsLeft(levels[level].arrows);
     setTargetIsVisible(true);
     setAngle(45);
     setPower(50);
     if (archerPos.x > 0 && archerPos.y > 0) {
       setArrowState(prev => ({ ...prev, x: archerPos.x, y: archerPos.y - 5, vx: 0, vy: 0, rotation: 0 }));
     }
-  }, [archerPos]);
+  }, [level, archerPos.x, archerPos.y]);
   
   useEffect(() => {
     setIsClient(true);
@@ -95,12 +96,6 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
     };
   }, [setupPositions]);
 
-  useEffect(() => {
-    if (gameState === 'ready') {
-      resetForLevel(level);
-    }
-  }, [level, gameState, resetForLevel]);
-  
   useEffect(() => {
     if (levels[level].targetBehavior !== 'moving' || dimensions.height === 0) return;
     if (gameState !== 'ready' && gameState !== 'firing') return;
