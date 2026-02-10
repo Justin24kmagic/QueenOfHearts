@@ -90,8 +90,6 @@ export default function ArrowOfLoveGame() {
   const animationFrameId = useRef<number>();
   const synth = useRef<Tone.Synth | null>(null);
   const baseTargetY = useRef(0);
-  const arrowsLeftRef = useRef(arrowsLeft);
-  arrowsLeftRef.current = arrowsLeft;
 
   const setupPositions = useCallback(() => {
     if (gameAreaRef.current) {
@@ -124,7 +122,7 @@ export default function ArrowOfLoveGame() {
   useEffect(() => {
     setIsClient(true);
     synth.current = new Tone.Synth().toDestination();
-
+    
     const handleResize = () => setupPositions();
     window.addEventListener('resize', handleResize);
     
@@ -137,19 +135,21 @@ export default function ArrowOfLoveGame() {
   }, [setupPositions]);
   
   useEffect(() => {
-      if(isClient) setupPositions();
+    if(isClient) {
+      setupPositions();
+    }
   }, [isClient, setupPositions]);
 
   // Level setup
   useEffect(() => {
-    if (!isClient || gameState === 'welcome') return;
+    if (!isClient) return;
     setArrowsLeft(levels[level].arrows);
     resetArrow();
-  }, [level, isClient, resetArrow, gameState]);
+  }, [level, isClient, resetArrow]);
   
   // Target Movement (Level 2 & 3)
   useEffect(() => {
-    if (!isClient || levels[level].targetBehavior === 'static' || !gameAreaRef.current) return;
+    if (!isClient || levels[level].targetBehavior === 'static' || gameState === 'welcome' || !gameAreaRef.current) return;
 
     let animId: number;
     const moveTarget = () => {
@@ -157,23 +157,34 @@ export default function ArrowOfLoveGame() {
         setTargetPos(prev => ({ ...prev, y: newY }));
         animId = requestAnimationFrame(moveTarget);
     };
-    animId = requestAnimationFrame(moveTarget);
+    
+    if (gameState === 'ready' || gameState === 'firing') {
+      animId = requestAnimationFrame(moveTarget);
+    }
 
-    return () => cancelAnimationFrame(animId);
-  }, [isClient, level, dimensions.height]);
+    return () => {
+      if(animId) cancelAnimationFrame(animId)
+    };
+  }, [isClient, level, dimensions.height, gameState]);
 
   // Target Visibility (Level 3)
   useEffect(() => {
-    if (!isClient || levels[level].targetBehavior !== 'disappearing') {
+    if (!isClient || levels[level].targetBehavior !== 'disappearing' || gameState === 'welcome') {
         setTargetIsVisible(true);
         return;
     }
-    const visibilityInterval = setInterval(() => {
-        setTargetIsVisible(prev => !prev);
-    }, 500);
+    
+    let visibilityInterval: NodeJS.Timeout;
+    if (gameState === 'ready' || gameState === 'firing') {
+      visibilityInterval = setInterval(() => {
+          setTargetIsVisible(prev => !prev);
+      }, 500);
+    } else {
+       setTargetIsVisible(true);
+    }
 
     return () => clearInterval(visibilityInterval);
-  }, [isClient, level]);
+  }, [isClient, level, gameState]);
 
 
   const playWinSound = useCallback(() => {
@@ -204,20 +215,7 @@ export default function ArrowOfLoveGame() {
     }
   }, [level, playWinSound]);
 
-  const checkGameOver = useCallback(() => {
-    if (arrowsLeftRef.current === 0) {
-      setGameState('game_over');
-      setDialogContent({
-        title: 'Game Over',
-        description: "You've run out of arrows!",
-        buttonText: 'Try Again'
-      });
-      return true;
-    }
-    return false;
-  }, []);
-
-  const launchArrow = useCallback(() => {
+  const launchArrow = () => {
     if (gameState !== 'ready' || arrowsLeft <= 0) return;
     if (Tone.context.state !== 'running') Tone.start();
     
@@ -234,49 +232,65 @@ export default function ArrowOfLoveGame() {
       vy: initialVelocity * Math.sin(rad),
       rotation: -angle,
     });
-  }, [gameState, angle, power, dimensions.width, archerPos, arrowsLeft]);
+  };
   
-  const gameLoop = useCallback(() => {
-    let newState = { ...arrowState };
-    newState.x += newState.vx;
-    newState.y += newState.vy;
-    newState.vy += GRAVITY;
-    newState.rotation = (Math.atan2(newState.vy, newState.vx) * 180) / Math.PI;
-
-    const arrowLength = Math.min(dimensions.width * 0.08, 64);
-    const rotationRad = newState.rotation * Math.PI / 180;
-    const arrowTipX = newState.x + (arrowLength * 0.9) * Math.cos(rotationRad);
-    const arrowTipY = newState.y + (arrowLength * 0.9) * Math.sin(rotationRad);
-    const dist = Math.sqrt(Math.pow(arrowTipX - targetPos.x, 2) + Math.pow(arrowTipY - targetPos.y, 2));
-    
-    const hitCondition = levels[level].targetBehavior !== 'disappearing' || targetIsVisible;
-    if (dist < dimensions.width * 0.035 && hitCondition) {
-      cancelAnimationFrame(animationFrameId.current!);
-      setArrowState(newState);
-      handleWin();
-      return;
-    }
-    
-    if (newState.y > dimensions.height || newState.x > dimensions.width || newState.x < 0) {
-      cancelAnimationFrame(animationFrameId.current!);
-      if (!checkGameOver()) {
-        resetArrow();
-      }
-      return;
-    }
-
-    setArrowState(newState);
-    animationFrameId.current = requestAnimationFrame(gameLoop);
-  }, [arrowState, dimensions, targetPos, handleWin, resetArrow, level, targetIsVisible, checkGameOver]);
-
   useEffect(() => {
-    if (isClient && gameState === 'firing') {
-      animationFrameId.current = requestAnimationFrame(gameLoop);
-    }
-    return () => {
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+    if (gameState !== 'firing') return;
+
+    let currentArrowState = arrowState;
+
+    const gameLoop = () => {
+      currentArrowState = {
+        ...currentArrowState,
+        x: currentArrowState.x + currentArrowState.vx,
+        y: currentArrowState.y + currentArrowState.vy,
+        vy: currentArrowState.vy + GRAVITY,
+        rotation: (Math.atan2(currentArrowState.vy, currentArrowState.vx) * 180) / Math.PI,
+      };
+      setArrowState(currentArrowState);
+
+      const arrowLength = Math.min(dimensions.width * 0.08, 64);
+      const rotationRad = currentArrowState.rotation * Math.PI / 180;
+      const arrowTipX = currentArrowState.x + (arrowLength * 0.9) * Math.cos(rotationRad);
+      const arrowTipY = currentArrowState.y + (arrowLength * 0.9) * Math.sin(rotationRad);
+      
+      setTargetPos(currentTargetPos => {
+        const dist = Math.sqrt(Math.pow(arrowTipX - currentTargetPos.x, 2) + Math.pow(arrowTipY - currentTargetPos.y, 2));
+        
+        const hitCondition = levels[level].targetBehavior !== 'disappearing' || targetIsVisible;
+        if (dist < dimensions.width * 0.035 && hitCondition) {
+          handleWin();
+          return currentTargetPos;
+        }
+
+        if (currentArrowState.y > dimensions.height || currentArrowState.x > dimensions.width || currentArrowState.x < 0) {
+          if (arrowsLeft > 1) {
+            resetArrow();
+          } else {
+            setGameState('game_over');
+            setDialogContent({
+              title: 'Game Over',
+              description: "You've run out of arrows!",
+              buttonText: 'Try Again'
+            });
+          }
+          return currentTargetPos;
+        }
+
+        animationFrameId.current = requestAnimationFrame(gameLoop);
+        return currentTargetPos;
+      });
     };
-  }, [isClient, gameState, gameLoop]);
+
+    animationFrameId.current = requestAnimationFrame(gameLoop);
+
+    return () => {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+      }
+    };
+  }, [gameState, arrowState, dimensions, handleWin, resetArrow, level, targetIsVisible, arrowsLeft]);
+
 
   const handleDialogAction = () => {
     if (gameState === 'hit') {
@@ -289,8 +303,21 @@ export default function ArrowOfLoveGame() {
     } else if (gameState === 'game_over') {
         setLevel(1); // Reset to level 1
     }
-    setGameState('ready');
+    // No need to set game state here, useEffect on level change handles it
   };
+  
+  if (!isClient) {
+    return (
+       <main className="relative w-full h-full bg-background overflow-hidden font-body flex flex-col items-center justify-center p-4">
+        <div className="relative w-full max-w-5xl aspect-[16/9] rounded-lg shadow-2xl overflow-hidden border-4 border-white/50">
+           <div className="absolute inset-0 bg-gradient-to-b from-blue-300 to-blue-400 flex items-center justify-center text-white font-bold text-2xl">
+            Loading Game...
+          </div>
+        </div>
+        <div className="w-full max-w-5xl mt-4 p-4 bg-white/30 dark:bg-black/30 rounded-lg shadow-lg backdrop-blur-sm border border-white/20" />
+      </main>
+    );
+  }
   
   const arrowSize = Math.min(dimensions.width * 0.08, 64);
   const archerSize = Math.min(dimensions.width * 0.1, 80);
@@ -298,7 +325,7 @@ export default function ArrowOfLoveGame() {
 
   return (
     <main className="relative w-full h-full bg-background overflow-hidden font-body flex flex-col items-center justify-center p-4">
-      {isClient && gameState === 'welcome' && (
+      {gameState === 'welcome' && (
         <WelcomeDialog onClose={() => setGameState('ready')} />
       )}
 
@@ -306,57 +333,51 @@ export default function ArrowOfLoveGame() {
         ref={gameAreaRef}
         className="relative w-full max-w-5xl aspect-[16/9] rounded-lg shadow-2xl overflow-hidden border-4 border-white/50"
       >
-        {isClient ? (
-          <>
-            <div className="absolute inset-0 bg-gradient-to-b from-blue-300 to-blue-400" />
-            <div className="absolute bottom-0 left-0 right-0 h-[15%] bg-gradient-to-t from-green-500 to-green-400" />
-            <div className="absolute bottom-[14%] left-0 right-0 h-[5%] bg-green-600/20 rounded-t-full" />
-            
-            <div className="absolute top-4 right-4 bg-black/40 text-white p-2 px-4 rounded-lg text-lg font-bold shadow-lg">
-              Arrows: {arrowsLeft}
-            </div>
-            
-            <ArcherIcon
-              className="text-primary absolute transition-transform duration-200"
-              style={{ 
-                width: `${archerSize}px`,
+        <>
+          <div className="absolute inset-0 bg-gradient-to-b from-blue-300 to-blue-400" />
+          <div className="absolute bottom-0 left-0 right-0 h-[15%] bg-gradient-to-t from-green-500 to-green-400" />
+          <div className="absolute bottom-[14%] left-0 right-0 h-[5%] bg-green-600/20 rounded-t-full" />
+          
+          <div className="absolute top-4 right-4 bg-black/40 text-white p-2 px-4 rounded-lg text-lg font-bold shadow-lg">
+            Arrows: {arrowsLeft}
+          </div>
+          
+          <ArcherIcon
+            className="text-primary absolute transition-transform duration-200"
+            style={{ 
+              width: `${archerSize}px`,
+              height: 'auto',
+              left: `${archerPos.x - archerSize / 2}px`, 
+              top: `${archerPos.y - archerSize / 2}px`,
+              transform: `rotate(${-angle}deg)`,
+              transformOrigin: '50% 50%',
+            }}
+          />
+
+          {(gameState === 'firing' || gameState === 'hit') && (
+            <ArrowIcon
+              className={cn("absolute text-yellow-900/80")}
+              style={{
+                width: `${arrowSize}px`,
                 height: 'auto',
-                left: `${archerPos.x - archerSize / 2}px`, 
-                top: `${archerPos.y - archerSize / 2}px`,
-                transform: `rotate(${-angle}deg)`,
+                left: `${arrowState.x}px`,
+                top: `${arrowState.y}px`,
+                transform: `translate(-50%, -50%) rotate(${arrowState.rotation}deg)`,
                 transformOrigin: '50% 50%',
               }}
             />
+          )}
 
-            {(gameState === 'firing' || gameState === 'hit') && (
-              <ArrowIcon
-                className={cn("absolute text-yellow-900/80")}
-                style={{
-                  width: `${arrowSize}px`,
-                  height: 'auto',
-                  left: `${arrowState.x}px`,
-                  top: `${arrowState.y}px`,
-                  transform: `translate(-50%, -50%) rotate(${arrowState.rotation}deg)`,
-                  transformOrigin: '50% 50%',
-                }}
-              />
-            )}
-
-            {targetIsVisible && <TargetIcon
-              className="absolute"
-              style={{
-                width: `${targetSize}px`,
-                height: 'auto',
-                left: `${targetPos.x - targetSize / 2}px`,
-                top: `${targetPos.y - targetSize / 2}px`,
-              }}
-            />}
-          </>
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-b from-blue-300 to-blue-400 flex items-center justify-center text-white font-bold text-2xl">
-            Loading Game...
-          </div>
-        )}
+          {targetIsVisible && <TargetIcon
+            className="absolute"
+            style={{
+              width: `${targetSize}px`,
+              height: 'auto',
+              left: `${targetPos.x - targetSize / 2}px`,
+              top: `${targetPos.y - targetSize / 2}px`,
+            }}
+          />}
+        </>
       </div>
 
       <div className="w-full max-w-5xl mt-4 p-4 bg-white/30 dark:bg-black/30 rounded-lg shadow-lg backdrop-blur-sm border border-white/20">
@@ -369,7 +390,7 @@ export default function ArrowOfLoveGame() {
             <label htmlFor="power" className="font-bold text-foreground/80 flex justify-between">Power <span className="text-primary font-sans">{power}%</span></label>
             <Slider id="power" value={[power]} onValueChange={([val]) => setPower(val)} min={10} max={100} step={1} disabled={gameState === 'firing'} />
           </div>
-          <Button onClick={launchArrow} disabled={gameState !== 'ready' || !isClient} size="lg" className="w-full h-14 text-2xl font-bold tracking-wider">
+          <Button onClick={launchArrow} disabled={gameState !== 'ready'} size="lg" className="w-full h-14 text-2xl font-bold tracking-wider">
             {gameState === 'firing' ? 'Flying...' : 'LAUNCH'}
             <HeartIcon className={cn("ml-2 transition-all", gameState === 'firing' ? "animate-ping" : "")} />
           </Button>
