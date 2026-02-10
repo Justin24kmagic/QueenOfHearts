@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import * as Tone from 'tone';
+import { useRef } from 'react';
 import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,16 +15,7 @@ import {
 import { ArcherIcon, ArrowIcon, TargetIcon, HeartIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
-
-const GRAVITY = 0.15;
-
-const levels = {
-  1: { arrows: 5, targetBehavior: 'static' as const },
-  2: { arrows: 4, targetBehavior: 'moving' as const },
-  3: { arrows: 3, targetBehavior: 'disappearing' as const },
-};
-
-type Level = keyof typeof levels;
+import { useArrowOfLoveGame } from '@/hooks/useArrowOfLoveGame';
 
 const WelcomeDialog = ({ onClose }: { onClose: () => void }) => {
   return (
@@ -72,238 +62,26 @@ const WelcomeDialog = ({ onClose }: { onClose: () => void }) => {
 
 
 export default function ArrowOfLoveGame() {
-  const [isClient, setIsClient] = useState(false);
-  const [angle, setAngle] = useState(45);
-  const [power, setPower] = useState(50);
-  const [level, setLevel] = useState<Level>(1);
-  const [arrowsLeft, setArrowsLeft] = useState(levels[1].arrows);
-  const [arrowState, setArrowState] = useState({ x: 0, y: 0, vx: 0, vy: 0, rotation: 0 });
-  const [gameState, setGameState] = useState<'welcome' | 'ready' | 'firing' | 'hit' | 'game_over'>('welcome');
-  const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
-  const [archerPos, setArcherPos] = useState({ x: 0, y: 0 });
-  const [targetPos, setTargetPos] = useState({ x: 0, y: 0 });
-  const [targetIsVisible, setTargetIsVisible] = useState(true);
-  const [dialogContent, setDialogContent] = useState({ title: '', description: '', buttonText: '' });
-
-
   const gameAreaRef = useRef<HTMLDivElement>(null);
-  const animationFrameId = useRef<number>();
-  const synth = useRef<Tone.Synth | null>(null);
-  const baseTargetY = useRef(0);
+  const {
+    isClient,
+    angle,
+    setAngle,
+    power,
+    setPower,
+    arrowsLeft,
+    arrowState,
+    gameState,
+    setGameState,
+    dimensions,
+    archerPos,
+    targetPos,
+    targetIsVisible,
+    dialogContent,
+    launchArrow,
+    handleDialogAction,
+  } = useArrowOfLoveGame(gameAreaRef);
 
-  const setupPositions = useCallback(() => {
-    if (gameAreaRef.current) {
-      const { width, height } = gameAreaRef.current.getBoundingClientRect();
-      setDimensions({ width, height });
-      
-      const groundHeight = height * 0.15;
-      const archerSize = Math.min(width * 0.1, 80);
-      const archerX = width * 0.1;
-      const archerY = height - groundHeight - archerSize / 2;
-      setArcherPos({ x: archerX, y: archerY });
-
-      const targetSize = Math.min(width * 0.1, 80);
-      const targetX = width * 0.85;
-      const targetY = height - groundHeight - targetSize / 2;
-      setTargetPos({ x: targetX, y: targetY });
-      baseTargetY.current = targetY;
-      
-      setArrowState({ x: archerX, y: archerY - 5, vx: 0, vy: 0, rotation: 0 });
-    }
-  }, []);
-
-  const resetArrow = useCallback(() => {
-    setAngle(45);
-    setPower(50);
-    if(archerPos.x > 0 && archerPos.y > 0) {
-      setArrowState(prev => ({ ...prev, x: archerPos.x, y: archerPos.y - 5, vx: 0, vy: 0, rotation: 0 }));
-    }
-  }, [archerPos]);
-  
-  useEffect(() => {
-    setIsClient(true);
-    synth.current = new Tone.Synth().toDestination();
-    
-    const handleResize = () => setupPositions();
-    window.addEventListener('resize', handleResize);
-    
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [setupPositions]);
-  
-  useEffect(() => {
-    if(isClient) {
-      setupPositions();
-    }
-  }, [isClient, setupPositions]);
-
-  // Level setup - runs when game becomes 'ready'
-  useEffect(() => {
-    if (!isClient || gameState !== 'ready') return;
-    setArrowsLeft(levels[level].arrows);
-    setTargetIsVisible(true);
-    resetArrow();
-  }, [level, gameState, isClient, resetArrow]);
-  
-  // Target Movement (Level 2 & 3)
-  useEffect(() => {
-    if (!isClient || levels[level].targetBehavior === 'static' || gameState === 'welcome' || !gameAreaRef.current) return;
-
-    let animId: number;
-    const moveTarget = () => {
-        const newY = baseTargetY.current + Math.sin(Date.now() / 800) * (dimensions.height * 0.1);
-        setTargetPos(prev => ({ ...prev, y: newY }));
-        animId = requestAnimationFrame(moveTarget);
-    };
-    
-    if (gameState === 'ready' || gameState === 'firing') {
-      animId = requestAnimationFrame(moveTarget);
-    }
-
-    return () => {
-      if(animId) cancelAnimationFrame(animId)
-    };
-  }, [isClient, level, dimensions.height, gameState]);
-
-  // Target Visibility (Level 3)
-  useEffect(() => {
-    if (!isClient || levels[level].targetBehavior !== 'disappearing' || gameState === 'welcome') {
-        setTargetIsVisible(true);
-        return;
-    }
-    
-    let visibilityInterval: NodeJS.Timeout;
-    if (gameState === 'ready' || gameState === 'firing') {
-      visibilityInterval = setInterval(() => {
-          setTargetIsVisible(prev => !prev);
-      }, 500);
-    } else {
-       setTargetIsVisible(true);
-    }
-
-    return () => clearInterval(visibilityInterval);
-  }, [isClient, level, gameState]);
-
-
-  const playWinSound = useCallback(() => {
-    if (!synth.current) return;
-    if (Tone.context.state !== 'running') Tone.start();
-    const now = Tone.now();
-    ["C5", "E5", "G5", "C6"].forEach((note, i) => {
-      synth.current?.triggerAttackRelease(note, "16n", now + i * 0.15);
-    });
-  }, []);
-
-  const handleWin = useCallback(() => {
-    playWinSound();
-    if (level < 3) {
-        setDialogContent({
-            title: `Level ${level} Complete!`,
-            description: `On to the next challenge!`,
-            buttonText: 'Next Level'
-        });
-        setGameState('hit');
-    } else {
-        setDialogContent({
-            title: 'You Won My Heart!',
-            description: 'happy valentines bebe samsam ko, I love you!',
-            buttonText: 'Play Again?'
-        });
-        setGameState('hit');
-    }
-  }, [level, playWinSound]);
-
-  const launchArrow = () => {
-    if (gameState !== 'ready' || arrowsLeft <= 0) return;
-    if (Tone.context.state !== 'running') Tone.start();
-    
-    setArrowsLeft(prev => prev - 1);
-    setGameState('firing');
-    
-    const rad = -angle * (Math.PI / 180);
-    const initialVelocity = (power / 100) * 20 * (dimensions.width / 800);
-
-    setArrowState({
-      x: archerPos.x,
-      y: archerPos.y - 5,
-      vx: initialVelocity * Math.cos(rad),
-      vy: initialVelocity * Math.sin(rad),
-      rotation: -angle,
-    });
-  };
-  
-  useEffect(() => {
-    if (gameState !== 'firing') return;
-
-    let currentArrowState = arrowState;
-
-    const gameLoop = () => {
-      currentArrowState = {
-        ...currentArrowState,
-        x: currentArrowState.x + currentArrowState.vx,
-        y: currentArrowState.y + currentArrowState.vy,
-        vy: currentArrowState.vy + GRAVITY,
-        rotation: (Math.atan2(currentArrowState.vy, currentArrowState.vx) * 180) / Math.PI,
-      };
-      setArrowState(currentArrowState);
-
-      const arrowLength = Math.min(dimensions.width * 0.08, 64);
-      const rotationRad = currentArrowState.rotation * Math.PI / 180;
-      const arrowTipX = currentArrowState.x + (arrowLength * 0.9) * Math.cos(rotationRad);
-      const arrowTipY = currentArrowState.y + (arrowLength * 0.9) * Math.sin(rotationRad);
-      
-      setTargetPos(currentTargetPos => {
-        const dist = Math.sqrt(Math.pow(arrowTipX - currentTargetPos.x, 2) + Math.pow(arrowTipY - currentTargetPos.y, 2));
-        
-        const hitCondition = levels[level].targetBehavior !== 'disappearing' || targetIsVisible;
-        if (dist < dimensions.width * 0.035 && hitCondition) {
-          handleWin();
-          return currentTargetPos;
-        }
-
-        if (currentArrowState.y > dimensions.height || currentArrowState.x > dimensions.width || currentArrowState.x < 0) {
-          if (arrowsLeft > 0) {
-            setGameState('ready');
-          } else {
-            setGameState('game_over');
-            setDialogContent({
-              title: 'Game Over',
-              description: "You've run out of arrows!",
-              buttonText: 'Try Again'
-            });
-          }
-          return currentTargetPos;
-        }
-
-        animationFrameId.current = requestAnimationFrame(gameLoop);
-        return currentTargetPos;
-      });
-    };
-
-    animationFrameId.current = requestAnimationFrame(gameLoop);
-
-    return () => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [gameState, arrowState, dimensions, handleWin, level, targetIsVisible, arrowsLeft]);
-
-
-  const handleDialogAction = () => {
-    if (gameState === 'hit') {
-        const nextLevel = (level < 3 ? level + 1 : 1) as Level;
-        setLevel(nextLevel);
-    } else if (gameState === 'game_over') {
-        setLevel(1);
-    }
-    setGameState('ready');
-  };
-  
   if (!isClient) {
     return (
        <main className="relative w-full h-full bg-background overflow-hidden font-body flex flex-col items-center justify-center p-4">
