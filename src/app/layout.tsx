@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'Arrow of Love',
+  title: 'Queen of Hearts',
   description: 'A simple physics game for your valentine.',
 };
 
