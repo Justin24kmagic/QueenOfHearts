@@ -90,6 +90,8 @@ export default function ArrowOfLoveGame() {
   const animationFrameId = useRef<number>();
   const synth = useRef<Tone.Synth | null>(null);
   const baseTargetY = useRef(0);
+  const arrowsLeftRef = useRef(arrowsLeft);
+  arrowsLeftRef.current = arrowsLeft;
 
   const setupPositions = useCallback(() => {
     if (gameAreaRef.current) {
@@ -203,7 +205,7 @@ export default function ArrowOfLoveGame() {
   }, [level, playWinSound]);
 
   const checkGameOver = useCallback(() => {
-    if (arrowsLeft === 1) { // Check if this was the last arrow
+    if (arrowsLeftRef.current === 0) {
       setGameState('game_over');
       setDialogContent({
         title: 'Game Over',
@@ -213,12 +215,13 @@ export default function ArrowOfLoveGame() {
       return true;
     }
     return false;
-  }, [arrowsLeft]);
+  }, []);
 
   const launchArrow = useCallback(() => {
     if (gameState !== 'ready' || arrowsLeft <= 0) return;
     if (Tone.context.state !== 'running') Tone.start();
     
+    setArrowsLeft(prev => prev - 1);
     setGameState('firing');
     
     const rad = -angle * (Math.PI / 180);
@@ -257,7 +260,6 @@ export default function ArrowOfLoveGame() {
     if (newState.y > dimensions.height || newState.x > dimensions.width || newState.x < 0) {
       cancelAnimationFrame(animationFrameId.current!);
       if (!checkGameOver()) {
-        setArrowsLeft(prev => prev - 1);
         resetArrow();
       }
       return;
@@ -269,7 +271,6 @@ export default function ArrowOfLoveGame() {
 
   useEffect(() => {
     if (isClient && gameState === 'firing') {
-      setArrowsLeft(prev => prev -1);
       animationFrameId.current = requestAnimationFrame(gameLoop);
     }
     return () => {
