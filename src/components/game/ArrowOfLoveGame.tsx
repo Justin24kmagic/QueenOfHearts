@@ -43,13 +43,16 @@ export default function ArrowOfLoveGame() {
       setDimensions({ width, height });
       
       const groundHeight = height * 0.15;
+      const archerSize = width * 0.1;
       const archerX = width * 0.1;
-      const archerY = height - groundHeight - (width * 0.05); // Archer size is relative to width
+      const archerY = height - groundHeight - archerSize / 2;
       setArcherPos({ x: archerX, y: archerY });
-      setTargetPos({ x: width * 0.85, y: height - groundHeight - (width * 0.05) });
+
+      const targetSize = width * 0.1;
+      setTargetPos({ x: width * 0.85, y: height - groundHeight - targetSize / 2 });
       
       if (gameState === 'ready') {
-        setArrowState(prev => ({ ...prev, x: archerX + 20, y: archerY + 20 }));
+        setArrowState(prev => ({ ...prev, x: archerX, y: archerY }));
       }
     }
   }, [gameState]);
@@ -96,14 +99,14 @@ export default function ArrowOfLoveGame() {
       Tone.start();
     }
     setGameState('firing');
-    const rad = angle * (Math.PI / 180);
+    const rad = -angle * (Math.PI / 180);
     const initialVelocity = (power / 100) * 20 * (dimensions.width / 800);
 
     setArrowState({
-      x: archerPos.x + 20,
-      y: archerPos.y + 20,
+      x: archerPos.x,
+      y: archerPos.y,
       vx: initialVelocity * Math.cos(rad),
-      vy: -initialVelocity * Math.sin(rad),
+      vy: initialVelocity * Math.sin(rad),
       rotation: -angle,
     });
   }, [gameState, angle, power, dimensions.width, archerPos]);
@@ -116,11 +119,13 @@ export default function ArrowOfLoveGame() {
     newState.rotation = (Math.atan2(newState.vy, newState.vx) * 180) / Math.PI;
 
     // Collision detection with target
-    const arrowTipX = newState.x + (16 * Math.cos(newState.rotation * Math.PI / 180));
-    const arrowTipY = newState.y + (16 * Math.sin(newState.rotation * Math.PI / 180));
+    const arrowLength = dimensions.width * 0.08 * 0.9; // Arrow is 90% of the box
+    const rotationRad = newState.rotation * Math.PI / 180;
+    const arrowTipX = newState.x + arrowLength * Math.cos(rotationRad);
+    const arrowTipY = newState.y + arrowLength * Math.sin(rotationRad);
     const dist = Math.sqrt(Math.pow(arrowTipX - targetPos.x, 2) + Math.pow(arrowTipY - targetPos.y, 2));
     
-    if (dist < dimensions.width * 0.05) {
+    if (dist < dimensions.width * 0.035) { // Adjusted hit radius
       setGameState('hit');
       playWinSound();
       cancelAnimationFrame(animationFrameId.current!);
@@ -146,6 +151,8 @@ export default function ArrowOfLoveGame() {
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
     };
   }, [gameState, gameLoop]);
+  
+  const arrowHeight = dimensions.width * 0.08;
 
   return (
     <main className="relative w-full h-full bg-background overflow-hidden font-body flex flex-col items-center justify-center p-4">
@@ -164,7 +171,7 @@ export default function ArrowOfLoveGame() {
             height: 'auto',
             left: `${archerPos.x - dimensions.width * 0.05}px`, 
             top: `${archerPos.y - dimensions.width * 0.05}px`,
-            transform: `rotate(${-angle + 45}deg)`,
+            transform: `rotate(${-angle}deg)`,
             transformOrigin: '50% 50%',
           }}
         />
@@ -174,8 +181,8 @@ export default function ArrowOfLoveGame() {
             className="text-yellow-900/70 absolute"
             style={{ 
               width: '8%',
-              left: `${archerPos.x - dimensions.width * 0.01}px`,
-              top: `${archerPos.y - dimensions.width * 0.01}px`,
+              left: `${arrowState.x}px`,
+              top: `${arrowState.y - arrowHeight / 2}px`,
               transform: `rotate(${-angle}deg)`,
               transformOrigin: '0% 50%',
             }}
@@ -188,7 +195,7 @@ export default function ArrowOfLoveGame() {
              style={{
                width: '8%',
                left: `${arrowState.x}px`,
-               top: `${arrowState.y}px`,
+               top: `${arrowState.y - arrowHeight / 2}px`,
                transform: `rotate(${arrowState.rotation}deg)`,
                transformOrigin: '0% 50%',
              }}

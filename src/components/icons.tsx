@@ -3,10 +3,12 @@ import type { SVGProps } from 'react';
 export function ArcherIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <path d="M50 10C27.9086 10 10 27.9086 10 50C10 72.0914 27.9086 90 50 90" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
-      <path d="M90 10L10 90" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
-      <path d="M60 40L95 5" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
-      <path d="M85 22L63 44" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
+      <g transform="rotate(45 50 50)">
+        <path d="M50 10C27.9086 10 10 27.9086 10 50C10 72.0914 27.9086 90 50 90" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
+        <path d="M90 10L10 90" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
+        <path d="M60 40L95 5" stroke="currentColor" strokeWidth="8" strokeLinecap="round"/>
+        <path d="M85 22L63 44" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
+      </g>
     </svg>
   );
 }
@@ -14,10 +16,9 @@ export function ArcherIcon(props: SVGProps<SVGSVGElement>) {
 export function ArrowIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <path d="M5 95L95 5" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
-      <path d="M95 5L75 5" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
-      <path d="M95 5L95 25" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
-      <path d="M5 95C-5 85 -5 65 15 55S55 65 55 85C55 105 35 115 5 95Z" fill="hsl(var(--primary))"/>
+      <path d="M25 50L95 50" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
+      <path d="M85 40L95 50L85 60" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M5 95C-5 85 -5 65 15 55S55 65 55 85C55 105 35 115 5 95Z" fill="hsl(var(--primary))" transform="translate(5, -45) scale(0.8)"/>
     </svg>
   );
 }
