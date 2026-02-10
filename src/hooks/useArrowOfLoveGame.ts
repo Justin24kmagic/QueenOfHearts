@@ -21,7 +21,7 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   const [arrowsLeft, setArrowsLeft] = useState(levels[1].arrows);
   const [arrowState, setArrowState] = useState({ x: 0, y: 0, vx: 0, vy: 0, rotation: 0 });
   const [gameState, setGameState] = useState<'welcome' | 'ready' | 'firing' | 'hit' | 'game_over'>('welcome');
-  const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [archerPos, setArcherPos] = useState({ x: 0, y: 0 });
   const [targetPos, setTargetPos] = useState({ x: 0, y: 0 });
   const [targetIsVisible, setTargetIsVisible] = useState(true);
@@ -31,7 +31,6 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   const synth = useRef<Tone.Synth | null>(null);
   const baseTargetY = useRef(0);
   
-  // Refs to avoid stale closures in game loops
   const mutableState = useRef({
     arrowState,
     targetPos,
@@ -45,21 +44,23 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   const setupPositions = useCallback(() => {
     if (gameAreaRef.current) {
       const { width, height } = gameAreaRef.current.getBoundingClientRect();
-      setDimensions({ width, height });
-      
-      const groundHeight = height * 0.15;
-      const archerSize = Math.min(width * 0.1, 80);
-      const archerX = width * 0.1;
-      const archerY = height - groundHeight - archerSize / 2;
-      setArcherPos({ x: archerX, y: archerY });
+      if (width > 0 && height > 0) {
+        setDimensions({ width, height });
+        
+        const groundHeight = height * 0.15;
+        const archerSize = Math.min(width * 0.1, 80);
+        const archerX = width * 0.1;
+        const archerY = height - groundHeight - archerSize / 2;
+        setArcherPos({ x: archerX, y: archerY });
 
-      const targetSize = Math.min(width * 0.1, 80);
-      const targetX = width * 0.85;
-      const targetY = height - groundHeight - targetSize / 2;
-      setTargetPos({ x: targetX, y: targetY });
-      baseTargetY.current = targetY;
-      
-      setArrowState({ x: archerX, y: archerY - 5, vx: 0, vy: 0, rotation: 0 });
+        const targetSize = Math.min(width * 0.1, 80);
+        const targetX = width * 0.85;
+        const targetY = height - groundHeight - targetSize / 2;
+        setTargetPos({ x: targetX, y: targetY });
+        baseTargetY.current = targetY;
+        
+        setArrowState(prev => ({ ...prev, x: archerX, y: archerY - 5, vx: 0, vy: 0, rotation: 0 }));
+      }
     }
   }, [gameAreaRef]);
 
@@ -82,10 +83,12 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
     
     const handleResize = () => setupPositions();
     window.addEventListener('resize', handleResize);
-    setupPositions();
+    
+    const id = setTimeout(setupPositions, 50);
     
     return () => {
       window.removeEventListener('resize', handleResize);
+      clearTimeout(id);
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
       }
@@ -99,7 +102,7 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   }, [level, gameState, resetForLevel]);
   
   useEffect(() => {
-    if (levels[level].targetBehavior !== 'moving' && levels[level].targetBehavior !== 'disappearing') return;
+    if (levels[level].targetBehavior !== 'moving' || dimensions.height === 0) return;
     if (gameState !== 'ready' && gameState !== 'firing') return;
 
     let animId: number;
@@ -181,6 +184,11 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
       let currentArrow = mutableState.current.arrowState;
       const { targetPos, targetIsVisible, level, dimensions, arrowsLeft } = mutableState.current;
 
+      if (dimensions.width === 0) {
+        animId = requestAnimationFrame(gameLoop);
+        return;
+      }
+      
       currentArrow = {
         ...currentArrow,
         x: currentArrow.x + currentArrow.vx,
@@ -190,12 +198,7 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
       };
       setArrowState(currentArrow);
       
-      const arrowLength = Math.min(dimensions.width * 0.08, 64);
-      const rotationRad = currentArrow.rotation * Math.PI / 180;
-      const arrowTipX = currentArrow.x + (arrowLength * 0.9) * Math.cos(rotationRad);
-      const arrowTipY = currentArrow.y + (arrowLength * 0.9) * Math.sin(rotationRad);
-      
-      const dist = Math.sqrt(Math.pow(arrowTipX - targetPos.x, 2) + Math.pow(arrowTipY - targetPos.y, 2));
+      const dist = Math.sqrt(Math.pow(currentArrow.x - targetPos.x, 2) + Math.pow(currentArrow.y - targetPos.y, 2));
       
       const hitCondition = levels[level].targetBehavior !== 'disappearing' || targetIsVisible;
       if (dist < dimensions.width * 0.035 && hitCondition) {
