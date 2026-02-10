@@ -140,10 +140,10 @@ export default function ArrowOfLoveGame() {
 
   // Level setup
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || gameState === 'welcome') return;
     setArrowsLeft(levels[level].arrows);
     resetArrow();
-  }, [level, isClient, resetArrow]);
+  }, [level, isClient, resetArrow, gameState]);
   
   // Target Movement (Level 2 & 3)
   useEffect(() => {
@@ -203,7 +203,7 @@ export default function ArrowOfLoveGame() {
   }, [level, playWinSound]);
 
   const checkGameOver = useCallback(() => {
-    if (arrowsLeft <= 1) { // This is the last arrow
+    if (arrowsLeft < 1) { // Check if no arrows are left
       setGameState('game_over');
       setDialogContent({
         title: 'Game Over',
