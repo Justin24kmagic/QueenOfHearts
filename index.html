@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cupid Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background-color: #f0f0f0;
+        }
+        .cupid {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            background-image: url('cupid-stickman.png');
+            background-size: cover;
+        }
+        .heart {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background-image: url('heart.png');
+            background-size: cover;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div class="cupid" id="cupid"></div>
+    </div>
+    <script>
+        const cupid = document.getElementById('cupid');
+        document.addEventListener('mousemove', (e) => {
+            cupid.style.left = e.clientX + 'px';
+            cupid.style.top = e.clientY + 'px';
+        });
+    </script>
+</body>
+</html>
