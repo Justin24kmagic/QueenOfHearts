@@ -30,6 +30,11 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   const animationFrameId = useRef<number>();
   const synth = useRef<Tone.Synth | null>(null);
   const baseTargetY = useRef(0);
+
+  const noiseSynth = useRef<Tone.NoiseSynth | null>(null);
+  const bgMusic = useRef<Tone.Sequence | null>(null);
+  const bgSynth = useRef<Tone.PolySynth | null>(null);
+  const finalWinSynth = useRef<Tone.Synth | null>(null);
   
   const mutableState = useRef({
     arrowState,
@@ -80,8 +85,24 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
     if (Tone.getContext().state !== 'running') {
         Tone.start();
     }
-    synth.current = new Tone.Synth().toDestination();
     
+    synth.current = new Tone.Synth().toDestination();
+    noiseSynth.current = new Tone.NoiseSynth({
+      noise: { type: 'white' },
+      envelope: { attack: 0.005, decay: 0.1, sustain: 0 },
+    }).toDestination();
+    finalWinSynth.current = new Tone.Synth().toDestination();
+    bgSynth.current = new Tone.PolySynth(Tone.Synth, {
+      envelope: { attack: 0.02, decay: 0.1, sustain: 0.3, release: 1 },
+    }).toDestination();
+    bgSynth.current.volume.value = -12;
+
+    bgMusic.current = new Tone.Sequence((time, note) => {
+      bgSynth.current?.triggerAttackRelease(note, '8n', time);
+    }, ['C3', ['E3', 'G3'], 'F3', ['A3', 'C4']], '2n').start(0);
+    
+    Tone.Transport.bpm.value = 100;
+
     const handleResize = () => setupPositions();
     window.addEventListener('resize', handleResize);
     
@@ -93,8 +114,28 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
       }
+      Tone.Transport.stop();
+      Tone.Transport.cancel();
+      bgMusic.current?.dispose();
+      synth.current?.dispose();
+      noiseSynth.current?.dispose();
+      bgSynth.current?.dispose();
+      finalWinSynth.current?.dispose();
     };
   }, [setupPositions]);
+
+  useEffect(() => {
+    if (Tone.getContext().state !== 'running') {
+        Tone.start();
+    }
+    if (gameState === 'ready' || gameState === 'firing' || (gameState === 'hit' && level < 3) ) {
+      if (Tone.Transport.state !== 'started') {
+        Tone.Transport.start();
+      }
+    } else { // 'welcome', 'game_over', or final win
+      Tone.Transport.stop();
+    }
+  }, [gameState, level]);
 
   useEffect(() => {
     if (levels[level].targetBehavior !== 'moving' || dimensions.height === 0) return;
@@ -123,6 +164,16 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
     return () => clearInterval(visibilityInterval);
   }, [level, gameState]);
 
+  const playFinalWinSound = useCallback(() => {
+    if (!finalWinSynth.current) return;
+    if (Tone.getContext().state !== 'running') Tone.start();
+    const now = Tone.now();
+    const notes = ["C5", "E5", "G5", "C6", "G5", "E5", "C5"];
+    notes.forEach((note, i) => {
+        finalWinSynth.current?.triggerAttackRelease(note, "16n", now + i * 0.1);
+    });
+    finalWinSynth.current?.triggerAttackRelease("C6", "4n", now + notes.length * 0.1);
+  }, []);
 
   const playWinSound = useCallback(() => {
     if (!synth.current) return;
@@ -134,9 +185,15 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
   }, []);
 
   const handleWin = useCallback(() => {
-    playWinSound();
-    setGameState('hit');
     const currentLevel = mutableState.current.level;
+    if (currentLevel === 3) {
+      playFinalWinSound();
+    } else {
+      playWinSound();
+    }
+
+    setGameState('hit');
+
     if (currentLevel < 3) {
         setDialogContent({
             title: `Level ${currentLevel} Complete!`,
@@ -150,12 +207,13 @@ export const useArrowOfLoveGame = (gameAreaRef: RefObject<HTMLDivElement>) => {
             buttonText: 'Play Again?'
         });
     }
-  }, [playWinSound]);
+  }, [playWinSound, playFinalWinSound]);
 
   const launchArrow = () => {
     if (gameState !== 'ready' || arrowsLeft <= 0) return;
     if (Tone.getContext().state !== 'running') Tone.start();
     
+    noiseSynth.current?.triggerAttack();
     setArrowsLeft(prev => prev - 1);
     
     const rad = -angle * (Math.PI / 180);
